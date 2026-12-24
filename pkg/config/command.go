@@ -311,16 +311,15 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 		buf.WriteString("\n")
 	}
 
-	var setvars strings.Builder
 	// each exported variable is printed as a setvar command to be captured by the caller
 	exported := []string{} // collect all exported variables to avoid duplicates in setvar output
 	if exports := cmd.exports(inp); len(exports) > 0 {
 		for _, expInfo := range exports {
 			// include SQ marker for single-quoted variables
 			if expInfo.singleQuoted {
-				setvars.WriteString(fmt.Sprintf("echo \"setvar %s:SQ=${%s}\"\n", expInfo.key, expInfo.key))
+				buf.WriteString(fmt.Sprintf("echo \"setvar %s:SQ=${%s}\"\n", expInfo.key, expInfo.key))
 			} else {
-				setvars.WriteString(fmt.Sprintf("echo setvar %s=${%s}\n", expInfo.key, expInfo.key))
+				buf.WriteString(fmt.Sprintf("echo setvar %s=${%s}\n", expInfo.key, expInfo.key))
 			}
 			exported = append(exported, expInfo.key)
 		}
@@ -333,25 +332,11 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 				// if already exported, we don't need to print it again
 				continue
 			}
-			setvars.WriteString(fmt.Sprintf("echo setvar %s=${%s}\n", v, v))
+			buf.WriteString(fmt.Sprintf("echo setvar %s=${%s}\n", v, v))
 		}
 	}
 
-	if setvars.Len() > 0 {
-		interpreter, _, _ := strings.Cut(head.String(), "\n")
-		buf.WriteString(cmd.noGlob(setvars.String(), interpreter))
-	}
-
 	return render(head.String()) + envs.String(), render(buf.String())
-}
-
-// noGlob wraps lines so the shell doesn't replace a "*" in an unquoted value with file names. the values stay unquoted,
-// as this joins their lines. a subshell keeps "set -f" away from an EXIT trap of the script. fish has no such option.
-func (cmd *Cmd) noGlob(lines, interpreter string) string {
-	if strings.Contains(interpreter, "fish") {
-		return lines
-	}
-	return "(set -f\n" + lines + ")\n"
 }
 
 type exportInfo struct {
