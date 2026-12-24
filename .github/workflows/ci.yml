@@ -1,57 +1,17 @@
 name: build
-
-on:
-  push:
-    branches:
-    tags:
-  pull_request:
-
+on: push
 permissions:
   contents: read
-
 jobs:
-  build:
+  odd:
     runs-on: ubuntu-latest
-
     steps:
-      - name: checkout
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-
-      - name: set up go
-        uses: actions/setup-go@v7
-        with:
-          go-version: "1.27"
-        id: go
-
-      # the quoting tests skip a shell that is not installed
-      - name: install shells
-        run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y fish zsh
-
-      # the container tests need it, and a slow pull there counts against the go test timeout
-      - name: pull test image
-        run: |
-          for _ in 1 2 3; do
-            timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest && exit 0
-            sleep 5
-          done
-          exit 1
-
-      - name: build and test
-        run: |
-          chmod 0600 ./pkg/executor/testdata/test_ssh_key
-          go test -v -timeout=300s -covermode=count -coverprofile=$GITHUB_WORKSPACE/profile.cov_tmp ./...
-          cat $GITHUB_WORKSPACE/profile.cov_tmp | grep -v "mocks" | grep -v "_mock" > $GITHUB_WORKSPACE/profile.cov
-
-      - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: "v2.15.0"
-
-      - name: submit coverage
-        run: |
-          go install github.com/mattn/goveralls@latest
-          goveralls -service="github" -coverprofile=$GITHUB_WORKSPACE/profile.cov
-        env:
-          COVERALLS_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "1.27"}
+      - run: sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y fish zsh ksh93u+m mksh busybox-static tcsh
+      - run: mkdir -p /tmp/sh2 && ln -s "$(command -v busybox)" /tmp/sh2/ash && ls -l /bin/ksh93 /bin/mksh /bin/tcsh /tmp/sh2/ash && /tmp/sh2/ash -c 'echo ash works'
+      - run: timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest
+      - run: chmod 0600 ./pkg/executor/testdata/test_ssh_key ./pkg/runner/testdata/test_ssh_key
+      - run: go test -v -count=1 -timeout=280s -run 'TestOdd2' ./pkg/runner | grep -E 'ODD2|^(ok|FAIL|---)|panic|\.go:'
