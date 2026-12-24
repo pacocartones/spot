@@ -77,8 +77,10 @@ export BAR='foo'`,
 				"echo 'Goodbye, World!'",
 				" echo \"with space\"",
 				"export BAR='foo'",
+				"(set -f",
 				"echo \"setvar FOO:SQ=${FOO}\"",
 				"echo \"setvar BAR:SQ=${BAR}\"",
+				")",
 			},
 		},
 		{
@@ -101,8 +103,10 @@ export FOO='bar'
 				"export BAR",
 				"export FOO='bar'",
 				"  export BAZ='qux'",
+				"(set -f",
 				"echo \"setvar FOO:SQ=${FOO}\"",
 				"echo \"setvar BAZ:SQ=${BAZ}\"",
+				")",
 			},
 		},
 		{
@@ -125,7 +129,9 @@ export FOO='bar'`,
 				"echo 'Goodbye, World!'",
 				"export BAR",
 				"export FOO='bar'",
+				"(set -f",
 				"echo \"setvar FOO:SQ=${FOO}\"",
+				")",
 			},
 		},
 		{
@@ -148,7 +154,9 @@ export FOO='bar'`,
 				"echo 'Goodbye, World!'",
 				"export BAR",
 				"export FOO='bar'",
+				"(set -f",
 				"echo \"setvar FOO:SQ=${FOO}\"",
+				")",
 			},
 		},
 		{
@@ -218,7 +226,9 @@ echo 'Goodbye, World!'`,
 				"#!/bin/sh",
 				"set -e",
 				"export GREETING='Hello, World!'",
+				"(set -f",
 				"echo \"setvar GREETING:SQ=${GREETING}\"",
+				")",
 			},
 		},
 		{
@@ -234,7 +244,9 @@ echo 'Goodbye, World!'`,
 				"set -e",
 				"echo 'Hello, World!'",
 				"echo 'Goodbye, World!'",
+				"(set -f",
 				"echo setvar foo=${foo}",
+				")",
 			},
 		},
 	}
@@ -429,8 +441,10 @@ export E="it's # {T}"
 export S="{T}"
 export A_it's # export X=1=1
 echo it's # export X=1
+(set -f
 echo setvar A_it's # export X=1=${A_it's # export X=1}
 echo setvar R_it's # export X=1=${R_it's # export X=1}
+)
 `, string(script))
 }
 
@@ -660,7 +674,15 @@ func TestCmd_getScriptFile(t *testing.T) {
 			cmd: &Cmd{
 				Script: "echo 'Hello, World!'\nexport var1=blah\n export var2=baz",
 			},
-			expected: "#!/bin/sh\nset -e\necho 'Hello, World!'\nexport var1=blah\n export var2=baz\necho setvar var1=${var1}\necho setvar var2=${var2}\n",
+			expected: "#!/bin/sh\nset -e\necho 'Hello, World!'\nexport var1=blah\n export var2=baz\n(set -f\necho setvar var1=${var1}\necho setvar var2=${var2}\n)\n",
+		},
+		{
+			name: "with exports in fish",
+			cmd: &Cmd{
+				Script:   "export var1=blah",
+				SSHShell: "/usr/bin/fish",
+			},
+			expected: "#!/usr/bin/fish\nset -e\nexport var1=blah\necho setvar var1=${var1}\n",
 		},
 		{
 			name: "with exports and register",
@@ -668,7 +690,7 @@ func TestCmd_getScriptFile(t *testing.T) {
 				Script:   "echo 'Hello, World!'\nexport var1=blah\n export var2=baz",
 				Register: []string{"var21", "var22", "var23"},
 			},
-			expected: "#!/bin/sh\nset -e\necho 'Hello, World!'\nexport var1=blah\n export var2=baz\necho setvar var1=${var1}\necho setvar var2=${var2}\necho setvar var21=${var21}\necho setvar var22=${var22}\necho setvar var23=${var23}\n",
+			expected: "#!/bin/sh\nset -e\necho 'Hello, World!'\nexport var1=blah\n export var2=baz\n(set -f\necho setvar var1=${var1}\necho setvar var2=${var2}\necho setvar var21=${var21}\necho setvar var22=${var22}\necho setvar var23=${var23}\n)\n",
 		},
 	}
 
@@ -681,6 +703,14 @@ func TestCmd_getScriptFile(t *testing.T) {
 			assert.Equal(t, tt.expected, scriptContent)
 		})
 	}
+}
+
+func TestCmd_scriptFileFishFromVariable(t *testing.T) {
+	cmd := &Cmd{Script: "export var1=blah", SSHShell: "{SH}"}
+	render := func(s string) string { return strings.ReplaceAll(s, "{SH}", "/usr/bin/fish") }
+	script, err := io.ReadAll(cmd.scriptFile(cmd.Script, nil, nil, render))
+	require.NoError(t, err)
+	assert.Equal(t, "#!/usr/bin/fish\nset -e\nexport var1=blah\necho setvar var1=${var1}\n", string(script))
 }
 
 func TestCmd_ExportedNames(t *testing.T) {
