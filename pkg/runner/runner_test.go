@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -1333,6 +1334,41 @@ func TestProcess_RunWithOnExit(t *testing.T) {
 		require.Contains(t, buf.String(), "> on exit called for copy. task: with_onexit_copy")
 		require.Contains(t, buf.String(), "> removed '/tmp/conf-blah.yml'")
 	})
+}
+
+func TestProcess_RunLocalSh(t *testing.T) {
+	// zsh doesn't split $L, and fish can't read the loop
+	const oneLine = `'L="a b"; for i in $L; do echo "[$i]" >> OUT; done'`
+	const twoLines = `"L='a b'\nfor i in $L; do echo \"[$i]\" >> OUT; done"`
+	for _, shell := range []string{"zsh", "fish"} {
+		for _, script := range []string{oneLine, twoLines} {
+			for _, flag := range []bool{false, true} { // local_shell: sh in the playbook, or --local --shell=sh
+				t.Run(fmt.Sprintf("%s two lines %v flag %v", shell, script == twoLines, flag), func(t *testing.T) {
+					path, err := exec.LookPath(shell)
+					if err != nil {
+						t.Skipf("%s is not installed", shell)
+					}
+					t.Setenv("SHELL", path)
+					out, pbFile := filepath.Join(t.TempDir(), "out"), filepath.Join(t.TempDir(), "spot.yml")
+					p := Process{Concurrency: 1, Logs: executor.MakeLogs(false, true, nil)}
+					body, overrides := "local_shell: sh\ntasks: [{name: t1, options: {local: true}, ", &config.Overrides{}
+					if flag {
+						body, overrides.SSHShell, p.Local, p.SSHShell = "tasks: [{name: t1, ", "sh", true, "sh"
+					}
+					body = strings.ReplaceAll(body+"commands: [{script: "+script+"}]}]\n", "OUT", out)
+					require.NoError(t, os.WriteFile(pbFile, []byte(body), 0o600))
+					p.Playbook, err = config.New(pbFile, overrides, nil)
+					require.NoError(t, err)
+
+					_, err = p.Run(t.Context(), "t1", "localhost")
+					require.NoError(t, err)
+					res, err := os.ReadFile(out)
+					require.NoError(t, err)
+					require.Equal(t, "[a]\n[b]\n", string(res))
+				})
+			}
+		}
+	}
 }
 
 func TestProcess_RunOnExitWithCond(t *testing.T) {
