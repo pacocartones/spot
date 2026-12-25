@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/r164-LS1-proof"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "d8632ae10a86e8cffdff1f49e38422a762f09979"
+  RED: "39a04184d1ea7032b7bcf9598ccc904e1da673c3"
+  GREEN: "7f9d26c4c909ed5fd51bf5603d11d0873d44f51c"
+  REVERT: "e1ac69bd03a40b8c431da5fabc40b30353d6a221"
+  MUTATION: ""
+  SETUP: "sudo apt-get -o Acquire::Retries=3 update -q && sudo apt-get -o Acquire::Retries=3 install -y -q fish zsh && docker pull -q lscr.io/linuxserver/openssh-server:latest && chmod 0600 pkg/executor/testdata/test_ssh_key pkg/runner/testdata/test_ssh_key"
+  RUNNER: "go test -v -count=1"
+  TEST: "-run '^(TestCmd_scriptFileShellInVariable|TestCmd_getScriptFile|TestRun|Test_execCmd_checkFishLocalSh|TestProcess_RunShellByNameLocal)$' ./pkg/config ./pkg/executor ./pkg/runner"
+  REASON: "exit status 127|fish can't read|expected: \"\\[a\\] \\[b\\]\""
+  REPEAT: "10"
+  SUITE: "go test -v -timeout=300s -covermode=count -coverprofile=/tmp/profile.cov ./..."
+  CASES: "cases.sh"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "7f9d26c4c909ed5fd51bf5603d11d0873d44f51c", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
