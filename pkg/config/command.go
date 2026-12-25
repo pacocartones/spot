@@ -290,15 +290,11 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 	// a custom shebang is honored only on the first line, so it goes ahead of the exports
 	customShebang := cmd.hasShebang(inp)
 	if customShebang {
-		head.WriteString(render(lines[0]) + "\n")
+		head.WriteString(lines[0] + "\n")
 		lines = lines[1:]
 	}
 	if !customShebang {
-		shell := render(cmd.shell())
-		if len(strings.Fields(shell)) == 1 && !strings.Contains(shell, "/") {
-			shell = "/usr/bin/env " + shell // a hashbang needs a path, only zsh finds a bare name
-		}
-		head.WriteString("#!" + shell + "\n")
+		head.WriteString("#!" + cmd.shell() + "\n")
 		head.WriteString("set -e\n")
 	}
 
@@ -340,7 +336,7 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 		}
 	}
 
-	return head.String() + envs.String(), render(buf.String())
+	return render(head.String()) + envs.String(), render(buf.String())
 }
 
 type exportInfo struct {
