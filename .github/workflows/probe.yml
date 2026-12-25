@@ -1,0 +1,66 @@
+name: pc-probe
+on: {push: {branches: [pc/r32-LS1-probe]}}
+permissions: {contents: read}
+jobs:
+  mutant:
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [none, only-sh, before-variables, no-empty-guard, no-option-guard, no-path-guard, filled-twice, shebang-not-filled, shell-picked-twice, body-sh-c-runs-in-sh, prepscript-rule-kept]
+    name: mutant ${{ matrix.m }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: 9c5f3ff6cf3166ee3341c5888b6fa9d534b006cd, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -y -q fish zsh
+          docker pull -q lscr.io/linuxserver/openssh-server:latest
+          chmod 0600 pkg/runner/testdata/test_ssh_key
+          [ "${{ matrix.m }}" = none ] || python3 -I ../kit/mutant.py "${{ matrix.m }}"
+          git diff
+          go vet ./pkg/config ./pkg/executor ./pkg/runner || { echo "MUTANT does not build"; exit 1; }
+          go test -count=1 -v -run '^(TestCmd_scriptFileShellInVariable|TestCmd_getScriptFile|TestRun|Test_execCmd_checkFishLocalSh|TestProcess_RunShellByNameLocal|TestProcess_RunShellByNameSSH)$' ./pkg/config ./pkg/executor ./pkg/runner > ../log 2>&1; rc=$?
+          grep -E '^ *--- FAIL|^ok|^FAIL|SKIP' ../log; echo "MUTANT ${{ matrix.m }} exit $rc"
+        shell: bash
+        working-directory: src
+  ssh:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: base, ref: d8632ae10a86e8cffdff1f49e38422a762f09979}
+          - {leg: green, ref: 9c5f3ff6cf3166ee3341c5888b6fa9d534b006cd}
+    name: ssh ${{ matrix.leg }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "${{ matrix.ref }}", persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: |
+          docker pull -q lscr.io/linuxserver/openssh-server:latest
+          chmod 0600 pkg/runner/testdata/test_ssh_key && cp ../kit/ssh_probe_test.go pkg/runner/
+          go test -count=1 -v -run '^TestProbeSSH$' ./pkg/runner > ../log 2>&1; rc=$?
+          grep -E '^CASE|^ok|^FAIL|panic|_test.go' ../log; exit $rc
+        shell: bash
+        working-directory: src
+  macos:
+    name: macos green
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: src, ref: 9c5f3ff6cf3166ee3341c5888b6fa9d534b006cd, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: go test -count=1 -v -run '^(TestCmd_scriptFileShellInVariable|TestCmd_getScriptFile|TestRun|Test_execCmd_checkFishLocalSh|TestProcess_RunShellByNameLocal)$' ./pkg/config ./pkg/executor ./pkg/runner | grep -E '^ *--- |^ok|^FAIL'
+        shell: bash
+        working-directory: src
