@@ -24,8 +24,8 @@ jobs:
           [ "${{ matrix.m }}" = none ] || python3 -I ../kit/mutant.py "${{ matrix.m }}"
           git diff
           go vet ./pkg/config ./pkg/executor ./pkg/runner || { echo "MUTANT does not build"; exit 1; }
-          go test -count=1 -v -run '^(TestCmd_scriptFileShellInVariable|TestCmd_getScriptFile|TestRun|Test_execCmd_checkFishLocalSh|TestProcess_RunShellByNameLocal|TestProcess_RunShellByNameSSH)$' ./pkg/config ./pkg/executor ./pkg/runner > ../log 2>&1; rc=$?
-          grep -E '^ *--- FAIL|^ok|^FAIL|SKIP' ../log; echo "MUTANT ${{ matrix.m }} exit $rc"
+          rc=0; go test -count=1 -v -run '^(TestCmd_scriptFileShellInVariable|TestCmd_getScriptFile|TestRun|Test_execCmd_checkFishLocalSh|TestProcess_RunShellByNameLocal|TestProcess_RunShellByNameSSH)$' ./pkg/config ./pkg/executor ./pkg/runner > ../log 2>&1 || rc=$?
+          grep -E '^ *--- FAIL|^ok|^FAIL|SKIP' ../log || true; echo "MUTANT ${{ matrix.m }} exit $rc"
         shell: bash
         working-directory: src
   ssh:
@@ -48,7 +48,7 @@ jobs:
       - run: |
           docker pull -q lscr.io/linuxserver/openssh-server:latest
           chmod 0600 pkg/runner/testdata/test_ssh_key && cp ../kit/ssh_probe_test.go pkg/runner/
-          go test -count=1 -v -run '^TestProbeSSH$' ./pkg/runner > ../log 2>&1; rc=$?
+          rc=0; go test -count=1 -v -run '^TestProbeSSH$' ./pkg/runner > ../log 2>&1 || rc=$?
           grep -E '^CASE|^ok|^FAIL|panic|_test.go' ../log; exit $rc
         shell: bash
         working-directory: src
