@@ -827,7 +827,7 @@ func (ec *execCmd) checkCondition(ctx context.Context) (passed bool, _ error) {
 	return true, nil
 }
 
-var powerShellRe = regexp.MustCompile(`(?i)(^|[/\\\s])(pwsh|powershell)(-\w+)?(\.exe)?(\s|$)`)
+var powerShellRe = regexp.MustCompile(`(?i)(^|[/\\\s])(pwsh|powershell)(-\w+)?(\.exe)?`)
 
 // prepScript passes a single-line command s through, or uploads the script from r to a temporary directory
 // and returns the command running it with the function that removes it.
