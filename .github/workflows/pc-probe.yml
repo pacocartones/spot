@@ -1,0 +1,47 @@
+name: pc-probe
+on:
+  push:
+    branches: ["pc/caza202-mac-probe*"]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: RH1-green, sha: 7f3868f3966e1d32004c3b791fa02bc15ae3a3ed, test: TestProcess_RunFailedLastCommand}
+          - {leg: TD1-green, sha: c7d0c9ecb47a81e08113e91365f744a244a61ec6, test: TestProcess_RunLocalTempDir}
+          - {leg: RH1-revert, sha: 574d09af5a1be9d08e927d46a26839750fc505aa, test: TestProcess_RunFailedLastCommand}
+          - {leg: TD1-revert, sha: a8dcacde7abf58022af18a056c530099d11b0619, test: TestProcess_RunLocalTempDir}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: "${{ matrix.sha }}", persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "1.27"}
+      - name: test
+        env: {LEG: "${{ matrix.leg }}", TEST: "${{ matrix.test }}"}
+        run: |
+          git rev-parse HEAD
+          rc=0
+          go test -count=1 -v -run "$TEST\$" ./pkg/runner > log.txt 2>&1 || rc=$?
+          printf 'RESULT %s rc=%s pass=%s fail=%s skip=%s\n' "$LEG" "$rc" "$(grep -c -- '    --- PASS' log.txt)" "$(grep -c -- '    --- FAIL' log.txt)" "$(grep -c -- '    --- SKIP' log.txt)"
+          grep -A3 'Error Trace' log.txt | head -20 || true
+          go test -count=1 ./pkg/config 2>&1 | tail -5
+  noexec:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: c7d0c9ecb47a81e08113e91365f744a244a61ec6, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "1.27"}
+      - name: cond with a temp directory that cannot run files
+        run: |
+          go build -o /tmp/spot ./cmd/spot
+          sudo mkdir /mnt/n && sudo mount -t tmpfs -o noexec,mode=1777 tmpfs /mnt/n
+          printf 'tasks: [{name: t1, commands: [{script: "echo ran >> /tmp/out", cond: "! true\\ntrue"}]}]\n' > /tmp/p.yml
+          touch /tmp/out
+          /tmp/spot -p /tmp/p.yml --local --temp /mnt/n; printf 'NOEXEC rc=%s out=%s\n' "$?" "$(cat /tmp/out)"
+          : > /tmp/out
+          /tmp/spot -p /tmp/p.yml --local; printf 'EXEC rc=%s out=%s\n' "$?" "$(cat /tmp/out)"
