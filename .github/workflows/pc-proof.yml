@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/caza202-RH1-probe-v3"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "0527e17989b4cf1bae4684116281364ecf3ebfd1"
+  RED: "5d5ef166147dff63828786bf1da1a96dc34f4e28"
+  GREEN: "f12db83b6518c104eda3adc71b8d4ab451998db2"
+  REVERT: "8ade9ed08e288d2656ed7f77f6e41cec9c1397a9"
+  MUTATION: ""
+  SETUP: "sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y fish zsh busybox pandoc && chmod 0600 ./pkg/executor/testdata/test_ssh_key ./pkg/runner/testdata/test_ssh_key"
+  RUNNER: "go test -v -count=1"
+  TEST: "-run 'TestProcess_RunFailedLastCommand$' ./pkg/runner"
+  REASON: "An error is expected but got nil"
+  REPEAT: "10"
+  SUITE: "go vet ./pkg/config"
+  CASES: "cases.sh"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "f12db83b6518c104eda3adc71b8d4ab451998db2", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
