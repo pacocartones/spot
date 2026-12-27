@@ -332,7 +332,7 @@ func (cmd *Cmd) scriptParts(inp string, exports []exportInfo, register, env []st
 	if (len(exports) > 0 || len(register) > 0) && !IsFish(hashbang) { // fish can't read $?
 		// the echo lines below would replace the status of the last command, so the script ends here if it failed.
 		// the blank line is for a script that ends in a backslash, which would join this line to its last command
-		buf.WriteString("\n(exit \"$?\") || exit \"$?\"\n")
+		buf.WriteString("(exit \"$?\") || exit \"$?\"\n")
 	}
 
 	// each exported variable is printed as a setvar command to be captured by the caller
