@@ -1965,6 +1965,26 @@ func Test_execCmd_prepScriptRemovesPartialFile(t *testing.T) {
 	assert.Empty(t, files)
 }
 
+func Test_execCmd_prepScriptQuotesPath(t *testing.T) {
+	tbl := []struct{ name, dir, want string }{
+		{name: "default directory", want: `/tmp/\.spot-\d+/spot-script\d+`},
+		{name: "plain directory", dir: "/var/tmp/spot", want: `/var/tmp/spot/\.spot-\d+/spot-script\d+`},
+		{name: "plain relative directory", dir: "tmp", want: `tmp/\.spot-\d+/spot-script\d+`},
+		{name: "directory with a space", dir: "/tmp/a b", want: `''\\''/tmp/a b/\.spot-\d+/spot-script\d+'\\'''`},
+	}
+	for _, tt := range tbl {
+		t.Run(tt.name, func(t *testing.T) {
+			mockExec := &mocks.InterfaceMock{
+				UploadFunc: func(context.Context, string, string, *executor.UpDownOpts) error { return nil },
+			}
+			ec := execCmd{exec: mockExec, tsk: &config.Task{Name: "test"}, sshTmpDir: tt.dir}
+			cmd, _, _, err := ec.prepScript(t.Context(), ec.templater(), "", strings.NewReader("true\ntrue\n"))
+			require.NoError(t, err)
+			assert.Regexp(t, "^/bin/sh -c "+tt.want+"$", cmd)
+		})
+	}
+}
+
 func Test_execCmd_ScriptFileKeepsSecretText(t *testing.T) {
 	outFile := filepath.Join(t.TempDir(), "out")
 	ec := execCmd{exec: executor.NewLocal(executor.MakeLogs(false, false, nil)), tsk: &config.Task{Name: "tsk"},
