@@ -323,7 +323,7 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 	exports := cmd.exports(inp)
 	if len(exports) > 0 || len(register) > 0 {
 		// the echo lines below would replace the status of the last command, so the script ends here if it failed
-		buf.WriteString("(exit \"$?\") || exit\n")
+		buf.WriteString("(exit \"$?\") || exit 1\n")
 	}
 
 	// each exported variable is printed as a setvar command to be captured by the caller
