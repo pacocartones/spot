@@ -1,16 +1,13 @@
 name: pc-r193
 on:
   push:
-    branches: ["pc/r193-probe*"]
+    branches: ["pc/r193-p2*"]
 permissions:
   contents: read
 jobs:
-  cases:
-    strategy:
-      fail-fast: false
-      matrix: {os: [ubuntu-latest, macos-latest]}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+  p2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with: {path: kit, persist-credentials: false}
@@ -18,27 +15,11 @@ jobs:
         with: {path: src, ref: 0527e17989b4cf1bae4684116281364ecf3ebfd1, fetch-depth: 0, persist-credentials: false}
       - uses: actions/setup-go@v7
         with: {go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q fish zsh busybox mksh ksh tcsh
       - run: |
+          sudo apt-get install -y -q zsh >/dev/null
           mkdir -p "$RUNNER_TEMP/b"
-          for x in base:0527e17989b4cf1bae4684116281364ecf3ebfd1 rh1:7f3868f3966e1d32004c3b791fa02bc15ae3a3ed td1:c7d0c9ecb47a81e08113e91365f744a244a61ec6; do
-            git checkout -q "${x#*:}"; git rev-parse HEAD; go build -o "$RUNNER_TEMP/b/${x%%:*}" ./cmd/spot
+          for x in base:0527e17989b4cf1bae4684116281364ecf3ebfd1 td1:c7d0c9ecb47a81e08113e91365f744a244a61ec6; do
+            git checkout -q "${x#*:}"; go build -o "$RUNNER_TEMP/b/${x%%:*}" ./cmd/spot
           done
         working-directory: src
-      - run: bash kit/rh1.sh "$RUNNER_TEMP/b"
-      - run: bash kit/td1.sh "$RUNNER_TEMP/b"
-  both:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-        with: {ref: 7f3868f3966e1d32004c3b791fa02bc15ae3a3ed, fetch-depth: 0, persist-credentials: false}
-      - uses: actions/setup-go@v7
-        with: {go-version-file: go.mod}
-      - run: sudo apt-get update -q && sudo apt-get install -y -q fish zsh pandoc && chmod 0600 pkg/executor/testdata/test_ssh_key pkg/runner/testdata/test_ssh_key
-      - run: |
-          git -c user.name=x -c user.email=x@example.com merge -q --no-edit c7d0c9ecb47a81e08113e91365f744a244a61ec6
-          git status --short; git log --oneline -3
-          go vet ./... && go test -timeout=300s ./... 2>&1 | grep -aE '^(ok|FAIL|---|panic)'
-          exit "${PIPESTATUS[0]}"
+      - run: bash kit/p2.sh "$RUNNER_TEMP/b"
