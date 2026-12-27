@@ -1243,10 +1243,12 @@ func (ec *execCmd) templater() *templater {
 		env: ec.cmd.Environment, captured: ec.cmd.Captured}
 }
 
+var fishRe = regexp.MustCompile(`(^|[/!\s])fish(\s|$)`)
+
 // checkFish fails a command that runs in fish, by its shell or shebang, with a name in braces in the text.
 // fish doesn't read ${NAME}, and fish 3 reports success for a single-line command it refused to run.
 func (ec *execCmd) checkFish(tmpl *templater, shell string) error {
-	if tmpl.fishErr == "" || !config.IsFish(shell) {
+	if tmpl.fishErr == "" || !fishRe.MatchString(shell) {
 		return nil
 	}
 	return ec.errorFmt("%s", tmpl.fishErr)
