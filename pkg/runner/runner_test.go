@@ -1262,6 +1262,45 @@ func TestProcess_tempDir(t *testing.T) {
 	}
 }
 
+func TestProcess_RunLocalTempDir(t *testing.T) {
+	tbl := []struct{ name, cmds, want string }{
+		{name: "script", cmds: `{script: "echo one >> OUT\necho two >> OUT"}`, want: "one\ntwo"},
+		{name: "cond", cmds: `{script: "echo ran >> OUT", cond: "true\ntrue"}`, want: "ran"},
+		{name: "inverted cond", cmds: `{script: "echo ran >> OUT", cond: "! true\ntrue"}, {script: "echo next >> OUT"}`, want: "next"},
+		{name: "wait", cmds: `{wait: {cmd: "true\ntrue", timeout: 5s, interval: 10ms}}, {script: "echo next >> OUT"}`, want: "next"},
+	}
+	for _, shell := range []string{"sh", "bash", "zsh", "fish"} {
+		for _, dir := range []string{"plain", "Deploy Staging", `it's "$HOME" \ (1)`} {
+			for _, tt := range tbl {
+				t.Run(fmt.Sprintf("SHELL=%s, %s, %s", shell, dir, tt.name), func(t *testing.T) {
+					path, err := exec.LookPath(shell)
+					if err != nil {
+						t.Skipf("%s is not installed", shell)
+					}
+					t.Setenv("SHELL", path)
+					base := t.TempDir()
+					out, pbFile, tmp := filepath.Join(base, "out"), filepath.Join(base, "spot.yml"), filepath.Join(base, dir)
+					body := "tasks: [{name: t1, options: {local: true}, commands: [" + strings.ReplaceAll(tt.cmds, "OUT", out) + "]}]\n"
+					require.NoError(t, os.WriteFile(pbFile, []byte(body), 0o600))
+					pbook, err := config.New(pbFile, nil, nil)
+					require.NoError(t, err)
+					p := Process{Concurrency: 1, Playbook: pbook, Local: true, SSHShell: "/bin/sh", SSHTempDir: tmp,
+						Logs: executor.MakeLogs(false, true, nil)}
+
+					_, err = p.Run(t.Context(), "t1", "localhost")
+					require.NoError(t, err)
+					res, err := os.ReadFile(out)
+					require.NoError(t, err)
+					require.Equal(t, tt.want+"\n", string(res))
+					left, err := os.ReadDir(tmp)
+					require.NoError(t, err)
+					require.Empty(t, left, "the script is removed")
+				})
+			}
+		}
+	}
+}
+
 func TestProcess_RunFailedErrIgnored(t *testing.T) {
 	ctx := context.Background()
 	testingHostAndPort, teardown := startTestContainer(t)
