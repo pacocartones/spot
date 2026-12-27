@@ -320,9 +320,15 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 		buf.WriteString("\n")
 	}
 
+	exports := cmd.exports(inp)
+	if len(exports) > 0 || len(register) > 0 {
+		// the echo lines below would replace the status of the last command, so the script ends here if it failed
+		buf.WriteString("(exit \"$?\") || exit\n")
+	}
+
 	// each exported variable is printed as a setvar command to be captured by the caller
 	exported := []string{} // collect all exported variables to avoid duplicates in setvar output
-	if exports := cmd.exports(inp); len(exports) > 0 {
+	if len(exports) > 0 {
 		for _, expInfo := range exports {
 			// include SQ marker for single-quoted variables
 			if expInfo.singleQuoted {
