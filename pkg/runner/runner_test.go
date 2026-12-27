@@ -1543,6 +1543,64 @@ func TestProcess_RunOnExitFailed(t *testing.T) {
 	}
 }
 
+func TestProcess_RunFailedLastCommand(t *testing.T) {
+	const next = `, {script: "echo next $V >> OUT"}`
+	tbl := []struct{ name, cmds, want, err string }{
+		{name: "register", cmds: `{script: "(exit 3) && V=1", register: [V]}` + next, err: "exit status 3"},
+		{name: "export", cmds: `{script: "export V=1\n(exit 3) && true"}` + next, err: "exit status 3"},
+		{name: "export in single quotes", cmds: `{script: "export V='1'\n(exit 3) && true"}` + next, err: "exit status 3"},
+		{name: "custom shebang", cmds: `{script: "#!SHELL\n(exit 3) && V=1", register: [V]}` + next, err: "exit status 3"},
+		{name: "script with set +e", cmds: `{script: "set +e\nV=1\n(exit 3)", register: [V]}` + next, err: "exit status 3"},
+		{name: "ignored error, no variables passed on", cmds: `{script: "V=1\n(exit 3) && true", register: [V], options: {ignore_errors: true}}` + next, want: "next"},
+		{name: "on_exit inherits register", want: "next 1", err: "exit status 3",
+			cmds: `{script: "V=1", register: [V], on_exit: "(exit 3) && true"}` + next},
+		{name: "failed cond with export", cmds: `{script: "echo ran >> OUT", cond: "export A=1\n(exit 3) && true"}` + next, want: "next"},
+		{name: "failed inverted cond with export", want: "ran\nnext",
+			cmds: `{script: "echo ran >> OUT", cond: "! export A=1\n(exit 3) && true"}` + next},
+		{name: "failed wait with export", err: "timeout exceeded",
+			cmds: `{wait: {cmd: "export A=1\n(exit 3) && true", timeout: 200ms, interval: 10ms}}` + next},
+		{name: "cond with export", cmds: `{script: "echo ran >> OUT", cond: "export A=1\ntrue"}` + next, want: "ran\nnext"},
+		{name: "wait with export", cmds: `{wait: {cmd: "export A=1\ntrue", timeout: 5s, interval: 10ms}}` + next, want: "next"},
+		{name: "failure before the last command", cmds: `{script: "(exit 3) && V=2\nV=1", register: [V]}` + next, want: "next 1"},
+		{name: "handled failure", cmds: `{script: "V=1\n(exit 3) || true", register: [V]}` + next, want: "next 1"},
+		{name: "if with a false condition", cmds: `{script: "V=1\nif false; then V=2; fi", register: [V]}` + next, want: "next 1"},
+	}
+	for _, shell := range []string{"sh", "bash", "zsh"} {
+		for _, tt := range tbl {
+			t.Run(shell+", "+tt.name, func(t *testing.T) {
+				path, err := exec.LookPath(shell)
+				if err != nil {
+					t.Skipf("%s is not installed", shell)
+				}
+				t.Setenv("SHELL", "/bin/sh")
+				t.Setenv("V", "")
+				dir := t.TempDir()
+				out, pbFile := filepath.Join(dir, "out"), filepath.Join(dir, "spot.yml")
+				body := fmt.Sprintf("local_shell: %s\ntasks: [{name: t1, options: {local: true}, commands: [%s]}]\n",
+					path, strings.NewReplacer("OUT", out, "SHELL", path).Replace(tt.cmds))
+				require.NoError(t, os.WriteFile(pbFile, []byte(body), 0o600))
+				pbook, err := config.New(pbFile, nil, nil)
+				require.NoError(t, err)
+				p := Process{Concurrency: 1, Playbook: pbook, Local: true, Logs: executor.MakeLogs(false, true, nil)}
+
+				_, err = p.Run(t.Context(), "t1", "localhost")
+				if tt.err != "" {
+					require.ErrorContains(t, err, tt.err)
+				} else {
+					require.NoError(t, err)
+				}
+				if tt.want == "" {
+					require.NoFileExists(t, out)
+					return
+				}
+				res, err := os.ReadFile(out)
+				require.NoError(t, err)
+				require.Equal(t, tt.want+"\n", string(res))
+			})
+		}
+	}
+}
+
 func TestProcess_RunTaskWithWait(t *testing.T) {
 	ctx := context.Background()
 	testingHostAndPort, teardown := startTestContainer(t)

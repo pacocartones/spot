@@ -829,6 +829,8 @@ commands:
     copy: {src: $FILE_NAME, dest: /tmp/file2}
 ```
 
+If the last command of such a script fails, the script fails and passes no variables on, also with `ignore_errors: true`. A last line such as `[ -f /tmp/file1 ] && FOUND=yes` fails if there is no such file, `if [ -f /tmp/file1 ]; then FOUND=yes; fi` doesn't. `on_exit` has the `register` of its command and follows the same rule, and so does a `cond` or `wait` with an `export` in it.
+
 Another unique feature of the registered variables is that they can be used not only in the subsequent commands for the current task but also in the subsequent tasks. This allows users to pass variables between tasks. In other words, the registered variables are populated to the environment of all the tasks in the playbook, automatically.
 
 example:
