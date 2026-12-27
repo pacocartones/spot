@@ -1,0 +1,60 @@
+#!/bin/bash
+# respuestas-42 (table of caza-202, with the maintainer's cases), spot-TD1: a script file in a local temp directory, real binary, local playbooks
+export HOME=$(mktemp -d); T=$(mktemp -d); BIN=$T/spot
+export GOCACHE=/home/runner/.cache/go-build GOPATH=/home/runner/go
+go build -o $BIN ./cmd/spot || exit 1
+n=0
+run() { # name SHELL tempdir(relative to the case) flags head commands
+  n=$((n+1)); local d=$T/c$BASHPID.$n; mkdir $d
+  printf '%s\ntasks: [{name: t1, %scommands: [%s]}]\n' "$5" "$7" "$6" | sed "s#OUT#$d/out#g" > $d/p.yml
+  touch $d/out
+  ( cd $d; export SHELL=$2; f="$4"; if [ -n "$3" ]; then set -- --temp "$3"; else set --; fi; timeout 20 $BIN -p $d/p.yml $f "$@" > $d/log 2>&1 ); local rc=$?
+  printf '%s\trc=%s out=%s left=%s %s\n' "$1" $rc "$(tr '\n\t' '|~' < $d/out)" "$(find $d ${3:+"$3"} -name '*spot-script*' 2>/dev/null | wc -l)" "$(grep -o 'exit status [0-9]*\|timeout exceeded' $d/log | sort -u | tr '\n' ';')"
+}
+two='{script: "echo a >> OUT\necho b >> OUT"}'
+for s in sh dash bash zsh fish; do
+ S=$(command -v $s); [ $s = sh ] && S=/bin/sh; [ -n "$S" ] || { printf '%s\tmissing\n' $s; continue; }
+ (
+ for dir in "" "plain" "Deploy Staging" "two  spaces " "it's" 'q"q' 'a$HOME' 'b`c`' 'back\slash' '\' "a;b" "a&b" "(x)" "[ab]" "*" "~" "-x" "#h" "a'\\b \$X" $'new\nline' "ñandú"; do
+  if [ -n "$dir" ]; then D="$T/$s/$dir"; else D=""; fi
+  for f in "--local" ""; do
+   o='options: {local: true}, '
+   run "$s flag[$f] temp=$(printf %q "$dir") script" "$S" "$D" "$f" "" "$two" "$o"
+  done
+ done
+ for dir in "plain" "Deploy Staging" "it's" 'back\slash' "it's \\ \$X" "a=b"; do D="$T/$s.k/$dir"; [ "$dir" = a=b ] && D=a=b; q=$(printf %q "$dir"); o='options: {local: true}, '
+  run "$s $q cond" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "true\ntrue"}' "$o"
+  run "$s $q ! cond true" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "! true\ntrue"}' "$o"
+  run "$s $q cond false" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "true\nfalse"}' "$o"
+  for o2 in "$o" ""; do
+  run "$s $q [$o2] cond checked, false" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "echo checked >> OUT\nfalse"}, {script: "echo next >> OUT"}' "$o2"
+  run "$s $q [$o2] ! cond checked, true" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "! echo checked >> OUT\ntrue"}, {script: "echo next >> OUT"}' "$o2"
+  run "$s $q [$o2] ! cond checked, false" "$S" "$D" --local "" '{script: "echo ran >> OUT", cond: "! echo checked >> OUT\nfalse"}, {script: "echo next >> OUT"}' "$o2"
+  run "$s $q [$o2] wait, false" "$S" "$D" --local "" '{wait: {cmd: "true\nfalse", timeout: 200ms, interval: 20ms}}, {script: "echo next >> OUT"}' "$o2"
+  run "$s $q [$o2] on_exit, fails" "$S" "$D" --local "" '{script: "true", on_exit: "echo x >> OUT\nexit 3"}' "$o2"
+  done
+  run "$s $q wait" "$S" "$D" --local "" '{wait: {cmd: "true\ntrue", timeout: 400ms, interval: 20ms}}, {script: "echo next >> OUT"}' "$o"
+  run "$s $q register" "$S" "$D" --local "" '{script: "V=1", register: [V]}, {script: "echo $V >> OUT"}' "$o"
+  run "$s $q on_exit" "$S" "$D" --local "" '{script: "true", on_exit: "echo x >> OUT\necho y >> OUT"}' "$o"
+  run "$s $q on_error" "$S" "$D" --local "" '{script: "false"}' "$o"'on_error: "echo x >> OUT\necho y >> OUT", '
+  run "$s $q sudo" "$S" "$D" --local "" '{script: "echo a >> OUT\nid -un >> OUT", options: {sudo: true, local: true}}'
+  run "$s $q exit status 3" "$S" "$D" --local "" '{script: "true\nexit 3"}' "$o"
+  run "$s $q no local option" "$S" "$D" --local "" "$two"
+  for v in sh bash /bin/bash; do
+   run "$s $q local_shell $v" "$S" "$D" --local "local_shell: $v" "$two" "$o"
+   run "$s $q --shell $v" "$S" "$D" "--local --shell $v" "" "$two"
+  done
+ done
+ run "$s relative dir with a space" "$S" "my tmp" --local "" "$two" 'options: {local: true}, '
+ run "$s relative dir" "$S" "tmp" --local "" "$two" 'options: {local: true}, '
+for dd in "a=b" "a=b c"; do run "$s relative $dd" "$S" "$dd" --local "" "$two"; done
+ run "$s one line, dir with a space" "$S" "$T/one line" --local "" '{script: "echo a >> OUT"}' 'options: {local: true}, '
+ ) > $T/res.$s &
+done
+wait; cat $T/res.*
+printf 'targets: {t: {hosts: [{host: h.invalid}]}}\ntasks: [{name: t1, commands: [{script: "true\\ntrue"}]}]\n' > $T/r.yml
+$BIN -p $T/r.yml -t t --temp "$T/a b" > $T/log 2>&1; printf 'remote run, dir with a space\trc=%s %s\n' $? "$(grep -c 'is not an absolute path' $T/log)"
+printf 'tasks: [{name: t1, options: {local: true}, commands: [{name: c, script: "true\\ntrue"}]}]\n' > $T/v.yml
+for d in plain "a b"; do printf 'report line, %s\t%s\n' "$d" "$(SHELL=/bin/bash $BIN -p $T/v.yml --local --temp "$T/v/$d" 2>&1 | grep 'completed command' | sed 's/([0-9.]*[mµ]*s)//; s/\x1b\[[0-9;]*m//g; s/^.*completed/completed/')"; done
+for d in plain "a b"; do printf 'dry run, %s\t%s\n' "$d" "$(SHELL=/bin/bash $BIN -p $T/v.yml --local --dry --temp "$T/v/$d" 2>&1 | grep -c 'spot-script')"; done
+exit 0
