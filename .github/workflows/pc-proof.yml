@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/r42b-TD1-proof"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "99f65d63437bf6cf7c1042d1d3fefc218e5f0721"
+  RED: "cfe2d900d53e40843cef7b387e986f3e33f7d146"
+  GREEN: "63a1e647983003fb4a04fb7573082196acb0a38e"
+  REVERT: "e652b53929ab706e1659ecb2a9b63bdd605447fb"
+  MUTATION: "920bebc558103ba8f51f988814a244c2e0251035"
+  SETUP: "sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y fish zsh && chmod 0600 ./pkg/executor/testdata/test_ssh_key ./pkg/runner/testdata/test_ssh_key"
+  RUNNER: "go test -v -count=1"
+  TEST: "-run 'TestProcess_RunLocalTempDir$|Test_execCmd_prepScriptQuotesPath$' ./pkg/runner"
+  REASON: "exit status 127|to match"
+  REPEAT: "10"
+  SUITE: "(timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest || timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest) && go test -v -timeout=300s -covermode=count -coverprofile=profile.cov_tmp ./..."
+  CASES: "cases.sh"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "63a1e647983003fb4a04fb7573082196acb0a38e", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
