@@ -887,11 +887,7 @@ func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r 
 	if err = ec.exec.Upload(ctx, tmp.Name(), dst, &executor.UpDownOpts{Mkdir: true}); err != nil {
 		return "", "", nil, ec.errorFmt("can't upload script to %s: %w", ec.hostAddr, err)
 	}
-	arg := dst
-	if config.CheckTempDir(dst) != nil { // only a local command gets here with such a directory
-		arg = "'" + shellquote.Single("'"+shellquote.Single(dst)+"'") + "'" // for the shell that runs it and for -c
-	}
-	cmd = fmt.Sprintf("%s -c %s", ec.shell(), arg)
+	cmd = fmt.Sprintf("%s -c %s", ec.shell(), dst)
 
 	teardown = func() error {
 		log.Printf("[DEBUG] removed local temp script %s", tmp.Name())
