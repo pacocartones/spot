@@ -1,0 +1,40 @@
+# Fork-only proof, never sent upstream. scripts/fork_proof.py --kit go fills the @...@ and pushes this file alone to a new
+# branch of our fork, beside proof_kit.py (its docstring says what each part checks).
+name: pc-proof
+on:
+  push:
+    branches: ["pc/caza202-RH1-proof-v4"]
+permissions:
+  contents: read
+env:
+  KIT: go
+  BASE: "0527e17989b4cf1bae4684116281364ecf3ebfd1"
+  RED: "5d5ef166147dff63828786bf1da1a96dc34f4e28"
+  GREEN: "7f3868f3966e1d32004c3b791fa02bc15ae3a3ed"
+  REVERT: "574d09af5a1be9d08e927d46a26839750fc505aa"
+  MUTATION: "615bebe0448e43ef282d32466cde09afac0cdb9c"
+  SETUP: "sudo apt-get -o Acquire::Retries=3 update && sudo apt-get -o Acquire::Retries=3 install -y fish zsh busybox pandoc && chmod 0600 ./pkg/executor/testdata/test_ssh_key ./pkg/runner/testdata/test_ssh_key"
+  RUNNER: "go test -v -count=1"
+  TEST: "-run 'TestProcess_RunFailedLastCommand$' ./pkg/runner"
+  REASON: "An error is expected but got nil|does not contain .exit status 3"
+  REPEAT: "10"
+  SUITE: "(timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest || timeout 120 docker pull -q lscr.io/linuxserver/openssh-server:latest) && go test -v -timeout=300s -covermode=count -coverprofile=profile.cov_tmp ./..."
+  CASES: "cases.sh"
+jobs:
+  proof:
+    name: ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ["alone", "suite-red", "suite-green", "cases"]
+    steps:
+      - uses: actions/checkout@v7
+        with: {path: kit, persist-credentials: false}
+      - uses: actions/checkout@v7
+        with: {path: src, ref: "7f3868f3966e1d32004c3b791fa02bc15ae3a3ed", fetch-depth: 0, persist-credentials: false}
+      - uses: actions/setup-go@v7
+        with: {go-version: "", go-version-file: src/go.mod, cache-dependency-path: src/go.sum}
+      - run: /usr/bin/python3 -X utf8 "$GITHUB_WORKSPACE/kit/proof_kit.py" "${{ matrix.part }}"
+        working-directory: src
