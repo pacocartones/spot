@@ -321,7 +321,7 @@ func (cmd *Cmd) scriptParts(inp string, register, env []string, render func(stri
 	}
 
 	exports := cmd.exports(inp)
-	if len(exports) > 0 || len(register) > 0 {
+	if (len(exports) > 0 || len(register) > 0) && !cmd.Options.IgnoreErrors {
 		// the echo lines below would replace the status of the last command, so the script ends here if it failed
 		buf.WriteString("(exit \"$?\") || exit\n")
 	}
