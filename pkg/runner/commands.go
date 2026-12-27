@@ -888,8 +888,7 @@ func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r 
 		return "", "", nil, ec.errorFmt("can't upload script to %s: %w", ec.hostAddr, err)
 	}
 	arg := dst
-	// a relative path with plain characters needs no quotes. only a local command gets here with a refused path
-	if config.CheckTempDir("/"+dst) != nil {
+	if config.CheckTempDir(dst) != nil { // only a local command gets here with such a path
 		arg = "'" + shellquote.Single("'"+shellquote.Single(dst)+"'") + "'" // for the shell that runs it and for -c
 	}
 	cmd = fmt.Sprintf("%s -c %s", ec.shell(), arg)
