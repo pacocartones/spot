@@ -889,7 +889,7 @@ func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r 
 	}
 	arg := dst
 	if config.CheckTempDir(dst) != nil { // only a local command gets here with such a directory
-		arg = "'" + shellquote.Single("'"+shellquote.Single(dst)+"'") + "'" // for the shell that runs it and for -c
+		arg = "''" + shellquote.Single(dst) + "''" // for the shell that runs it and for -c
 	}
 	cmd = fmt.Sprintf("%s -c %s", ec.shell(), arg)
 
