@@ -1262,6 +1262,56 @@ func TestProcess_tempDir(t *testing.T) {
 	}
 }
 
+func TestProcess_RunLocalTempDir(t *testing.T) {
+	tbl := []struct{ name, cmds, want string }{
+		{name: "script", cmds: `{script: "echo one >> OUT\necho two >> OUT"}`, want: "one\ntwo"},
+		{name: "inverted cond", cmds: `{script: "echo ran >> OUT", cond: "! true\ntrue"}, {script: "echo next >> OUT"}`, want: "next"},
+		{name: "wait", cmds: `{wait: {cmd: "true\ntrue", timeout: 1s, interval: 10ms}}, {script: "echo next >> OUT"}`, want: "next"},
+	}
+	// the name of a subtest is a part of t.TempDir, so it has no shell characters
+	dirs := []struct{ name, dir string }{
+		{name: "plain", dir: "BASE/tmp"},
+		{name: "space", dir: "BASE/Deploy Staging"},
+		{name: "shell characters", dir: `BASE/it's "$HOME" \ (1)`},
+		{name: "relative like an assignment", dir: "a=b"},
+	}
+	for _, shell := range []string{"sh", "bash", "zsh", "fish"} {
+		for _, local := range []bool{false, true} { // true is options.local, its command runs in $SHELL and not in /bin/sh
+			for _, dir := range dirs {
+				for _, tt := range tbl {
+					t.Run(fmt.Sprintf("%s/options.local %v/%s/%s", shell, local, dir.name, tt.name), func(t *testing.T) {
+						path, err := exec.LookPath(shell)
+						if err != nil {
+							t.Skipf("%s is not installed", shell)
+						}
+						t.Setenv("SHELL", path)
+						base := t.TempDir()
+						t.Chdir(base)
+						out, pbFile, tmp := filepath.Join(base, "out"), filepath.Join(base, "spot.yml"), strings.ReplaceAll(dir.dir, "BASE", base)
+						body := fmt.Sprintf("tasks: [{name: t1, options: {local: %v}, commands: [%s]}]\n", local, strings.ReplaceAll(tt.cmds, "OUT", out))
+						require.NoError(t, os.WriteFile(pbFile, []byte(body), 0o600))
+						pbook, err := config.New(pbFile, nil, nil)
+						require.NoError(t, err)
+						p := Process{Concurrency: 1, Playbook: pbook, Local: true, SSHTempDir: tmp, Logs: executor.MakeLogs(false, true, nil)}
+						if local {
+							p.SSHShell = "/bin/sh"
+						}
+
+						_, err = p.Run(t.Context(), "t1", "localhost")
+						require.NoError(t, err)
+						res, err := os.ReadFile(out)
+						require.NoError(t, err)
+						require.Equal(t, tt.want+"\n", string(res))
+						left, err := os.ReadDir(tmp)
+						require.NoError(t, err)
+						require.Empty(t, left, "the script is removed")
+					})
+				}
+			}
+		}
+	}
+}
+
 func TestProcess_RunFailedErrIgnored(t *testing.T) {
 	ctx := context.Background()
 	testingHostAndPort, teardown := startTestContainer(t)
