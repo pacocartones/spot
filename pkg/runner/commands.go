@@ -827,9 +827,6 @@ func (ec *execCmd) checkCondition(ctx context.Context) (passed bool, _ error) {
 	return true, nil
 }
 
-// textShellRe matches PowerShell, nushell and xonsh. a path in quotes is text for them, they don't run it
-var textShellRe = regexp.MustCompile(`(?i)(^|[/\\\s])(pwsh|powershell|nu|xonsh)(-\w+)?(\.exe)?(\s|$)`)
-
 // prepScript passes a single-line command s through, or uploads the script from r to a temporary directory
 // and returns the command running it with the function that removes it.
 func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r io.Reader) (cmd, scr string,
@@ -891,9 +888,8 @@ func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r 
 		return "", "", nil, ec.errorFmt("can't upload script to %s: %w", ec.hostAddr, err)
 	}
 	arg := dst
-	// a relative path with plain characters needs no quotes. only a local command gets here with a refused path.
-	// some shells, as $SHELL or as the shell of the command, take a quoted path for text and report success
-	if config.CheckTempDir("/"+dst) != nil && !textShellRe.MatchString(os.Getenv("SHELL")+" "+ec.shell()) {
+	// a relative path with plain characters needs no quotes. only a local command gets here with a refused path
+	if config.CheckTempDir("/"+dst) != nil {
 		arg = "'" + shellquote.Single("'"+shellquote.Single(dst)+"'") + "'" // for the shell that runs it and for -c
 	}
 	cmd = fmt.Sprintf("%s -c %s", ec.shell(), arg)
