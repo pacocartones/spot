@@ -828,7 +828,7 @@ func (ec *execCmd) checkCondition(ctx context.Context) (passed bool, _ error) {
 }
 
 // textShellRe matches PowerShell, nushell and xonsh. a path in quotes is text for them, they don't run it
-var textShellRe = regexp.MustCompile(`(?i)(^|[/\\\s])(pwsh|powershell|nu|xonsh)(-\w+)?(\.exe)?(\s|$)`)
+var textShellRe = regexp.MustCompile(`(?i)(^|[/\\\s])(pwsh|powershell|nu|xonsh)(-\w+)?(\.exe)?`)
 
 // prepScript passes a single-line command s through, or uploads the script from r to a temporary directory
 // and returns the command running it with the function that removes it.
