@@ -329,7 +329,7 @@ func (cmd *Cmd) scriptParts(inp string, exports []exportInfo, register, env []st
 	}
 
 	hashbang, _, _ := strings.Cut(head.String(), "\n")
-	if (len(exports) > 0 || len(register) > 0) && !IsFish(hashbang) { // fish can't read $?
+	if (len(exports) > 0 || len(register) > 0) && !IsFish(render(cmd.shell())) { // fish can't read $?
 		// the echo lines below would replace the status of the last command, so the script ends here if it failed
 		buf.WriteString("(exit \"$?\") || exit \"$?\"\n")
 	}
