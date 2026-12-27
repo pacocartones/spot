@@ -893,7 +893,7 @@ func (ec *execCmd) prepScript(ctx context.Context, tmpl *templater, s string, r 
 	arg := dst
 	// a relative path with plain characters needs no quotes. only a local command gets here with a refused path.
 	// some shells, as $SHELL or as the shell of the command, take a quoted path for text and report success
-	if config.CheckTempDir("/"+dst) != nil && !textShellRe.MatchString(os.Getenv("SHELL")+" "+ec.shell()) {
+	if config.CheckTempDir("/"+dst) != nil && !textShellRe.MatchString(os.Getenv("SHELL")) {
 		arg = "'" + shellquote.Single("'"+shellquote.Single(dst)+"'") + "'" // for the shell that runs it and for -c
 	}
 	cmd = fmt.Sprintf("%s -c %s", ec.shell(), arg)
