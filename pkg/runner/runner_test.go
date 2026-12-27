@@ -1549,18 +1549,21 @@ func TestProcess_RunFailedLastCommand(t *testing.T) {
 		{name: "register", cmds: `{script: "(exit 3) && V=1", register: [V]}` + next, err: "exit status 3"},
 		{name: "export", cmds: `{script: "export V=1\n(exit 3) && true"}` + next, err: "exit status 3"},
 		{name: "export in single quotes", cmds: `{script: "export V='1'\n(exit 3) && true"}` + next, err: "exit status 3"},
-		{name: "custom shebang", cmds: `{script: "#!/bin/sh\n(exit 3) && V=1", register: [V]}` + next, err: "exit status 3"},
+		{name: "custom shebang", cmds: `{script: "#!SHELL\n(exit 3) && V=1", register: [V]}` + next, err: "exit status 3"},
 		{name: "script with set +e", cmds: `{script: "set +e\nV=1\n(exit 3)", register: [V]}` + next, err: "exit status 3"},
-		{name: "ignored error", cmds: `{script: "V=1\n(exit 3) && true", register: [V], options: {ignore_errors: true}}` + next, want: "next"},
+		{name: "ignored error, no variables passed on", cmds: `{script: "V=1\n(exit 3) && true", register: [V], options: {ignore_errors: true}}` + next, want: "next"},
 		{name: "on_exit inherits register", want: "next 1", err: "exit status 3",
 			cmds: `{script: "V=1", register: [V], on_exit: "(exit 3) && true"}` + next},
-		{name: "cond with export", cmds: `{script: "echo ran >> OUT", cond: "export A=1\n(exit 3) && true"}` + next, want: "next"},
-		{name: "inverted cond with export", want: "ran\nnext",
+		{name: "failed cond with export", cmds: `{script: "echo ran >> OUT", cond: "export A=1\n(exit 3) && true"}` + next, want: "next"},
+		{name: "failed inverted cond with export", want: "ran\nnext",
 			cmds: `{script: "echo ran >> OUT", cond: "! export A=1\n(exit 3) && true"}` + next},
-		{name: "wait with export", err: "timeout exceeded",
-			cmds: `{wait: {cmd: "export A=1\n(exit 3) && true", timeout: 50ms, interval: 10ms}}` + next},
+		{name: "failed wait with export", err: "timeout exceeded",
+			cmds: `{wait: {cmd: "export A=1\n(exit 3) && true", timeout: 200ms, interval: 10ms}}` + next},
+		{name: "cond with export", cmds: `{script: "echo ran >> OUT", cond: "export A=1\ntrue"}` + next, want: "ran\nnext"},
+		{name: "wait with export", cmds: `{wait: {cmd: "export A=1\ntrue", timeout: 5s, interval: 10ms}}` + next, want: "next"},
 		{name: "failure before the last command", cmds: `{script: "(exit 3) && V=2\nV=1", register: [V]}` + next, want: "next 1"},
 		{name: "handled failure", cmds: `{script: "V=1\n(exit 3) || true", register: [V]}` + next, want: "next 1"},
+		{name: "if with a false condition", cmds: `{script: "V=1\nif false; then V=2; fi", register: [V]}` + next, want: "next 1"},
 	}
 	for _, shell := range []string{"sh", "bash", "zsh"} {
 		for _, tt := range tbl {
@@ -1569,10 +1572,12 @@ func TestProcess_RunFailedLastCommand(t *testing.T) {
 				if err != nil {
 					t.Skipf("%s is not installed", shell)
 				}
+				t.Setenv("SHELL", "/bin/sh")
+				t.Setenv("V", "")
 				dir := t.TempDir()
 				out, pbFile := filepath.Join(dir, "out"), filepath.Join(dir, "spot.yml")
 				body := fmt.Sprintf("local_shell: %s\ntasks: [{name: t1, options: {local: true}, commands: [%s]}]\n",
-					path, strings.ReplaceAll(tt.cmds, "OUT", out))
+					path, strings.NewReplacer("OUT", out, "SHELL", path).Replace(tt.cmds))
 				require.NoError(t, os.WriteFile(pbFile, []byte(body), 0o600))
 				pbook, err := config.New(pbFile, nil, nil)
 				require.NoError(t, err)
